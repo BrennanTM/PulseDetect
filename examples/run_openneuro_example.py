@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """
-Reproducible example: detect CCEP pulses from a public OpenNeuro dataset.
+Reproducible example: process a public CCEP dataset through the BIDS pathway.
 
 Downloads ds003708 (Mayo Clinic SPES/CCEP data, ~0.5 GB metadata only),
 extracts stimulation events from the BIDS events.tsv, groups them into
 blocks by stimulation site, and exports the standard PulseDetect CSV pair.
+
+Note: This example demonstrates the BIDS events TSV input pathway, which
+extracts pre-annotated stimulation metadata. It does not exercise the core
+DC-channel detection engine (tournament scoring, peak detection, recursive
+clustering), which requires raw continuous recordings with trigger channels.
+The detection engine is validated by the unit test suite (tests/) using
+synthetic data and by the 12,078-pulse verification on private iEEG data
+described in the manuscript.
 
 Dataset: Miller, Mueller & Hermes (2021). Basis profile curve
 identification to understand electrical stimulation effects in human
