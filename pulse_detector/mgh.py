@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """MAT/HDF5 file loading for the detection pipeline.
 
 Reads TrialAlignedMat1 from Continuous_Analog_Chan_1.mat, groups trials
@@ -340,6 +341,7 @@ def _generate_mgh_qc_plots(
     sfreq: float,
 ) -> None:
     """Generate QC plots using first bipolar channel as proxy signal."""
+
     try:
         from pulse_labeling_qc import generate_pulse_labeling_qc_detailed
     except ImportError:

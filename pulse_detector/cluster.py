@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Block clustering, splitting, merging, and type classification."""
 
 import logging
@@ -305,6 +306,7 @@ def classify_block_types(blocks: List[DetectedBlock]) -> None:
 # ---------------------------------------------------------------------------
 def assign_block_ids(blocks: List[DetectedBlock]) -> None:
     """Assign sequential IDs like CCEP_001, iTBS_001, etc."""
+
     counters: dict = {}
     for block in blocks:
         btype = block.type

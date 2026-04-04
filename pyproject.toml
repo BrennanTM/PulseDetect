@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulsedetect"
-version = "1.0.0"
+version = "1.0.1"
 description = "Automated detection, classification, and labeling of brain stimulation pulses in intracranial EEG recordings"
 readme = "README.md"
 license = {text = "MIT"}

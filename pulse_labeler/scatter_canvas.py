@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Interactive swim-lane scatter plot rendered from CSV data."""
 
 import logging
@@ -253,4 +254,5 @@ class ScatterCanvas(FigureCanvasQTAgg):
 
     def get_toolbar(self, parent):
         """Create and return the navigation toolbar for this canvas."""
+
         return NavigationToolbar2QT(self, parent)

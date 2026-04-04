@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: MIT
 """CLI entry point: python3 -m pulse_detector /path/to/edf_dir"""
+
 
 import argparse
 import logging

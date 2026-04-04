@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """DC channel pulse detection with tournament scoring."""
 
 import logging

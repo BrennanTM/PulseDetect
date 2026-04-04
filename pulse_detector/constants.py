@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Shared constants and data types for the pulse detector."""
 
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ NOISE_MIN_COARSE = 5         # Minimum pulses to keep in coarse clustering
 @dataclass
 class DetectedBlock:
     """A detected stimulation block (no protocol labels)."""
+
 
     start_sample: int
     end_sample: int

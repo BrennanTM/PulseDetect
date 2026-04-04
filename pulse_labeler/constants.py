@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: MIT
 """Shared constants for the pulse labeler GUI."""
+
 
 # 20-color palette for visual discrimination across blocks
 DISTINCT_COLORS = [

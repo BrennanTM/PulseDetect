@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Data model: load/save session CSVs, track labeling state."""
 
 import shutil
@@ -173,5 +174,6 @@ class SessionData:
 
     def get_unique_stim_sites(self) -> list:
         """Return all unique non-empty stim_site values entered so far."""
+
         sites = self.blocks_df["stim_site"].unique()
         return sorted([s for s in sites if s])

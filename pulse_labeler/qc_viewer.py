@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Static QC PNG viewer with segment navigation."""
 
 import json
@@ -88,6 +89,7 @@ class QCViewer(QWidget):
 
     def _show_current(self) -> None:
         """Display the current image."""
+
         if not self._images:
             self.lbl_nav.setText("No QC plots available")
             self.btn_prev.setEnabled(False)

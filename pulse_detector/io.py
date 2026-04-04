@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """EDF file loading and concatenation utilities."""
 
 import logging
@@ -32,6 +33,7 @@ def load_multi_edf(edf_files):
 
     Short test/calibration files (< 60 s) are excluded automatically.
     """
+
     if len(edf_files) == 1:
         return _read_edf_safe(edf_files[0], preload=True)
 

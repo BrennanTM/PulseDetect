@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Main application window — assembles all components."""
 
 import logging
@@ -327,6 +328,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         """Prompt to save on close if there are unsaved changes."""
+
         if self.undo_stack.canUndo():
             reply = QMessageBox.question(
                 self,

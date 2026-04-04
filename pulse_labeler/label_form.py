@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Labeling form + block table widget."""
 
 import logging
@@ -270,6 +271,7 @@ class LabelFormWidget(QWidget):
 
     def _on_clear(self) -> None:
         """Clear form fields."""
+
         self.combo_phase.setCurrentText("")
         self.combo_intensity.setCurrentText("")
         self.txt_stim_site.setText("")

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Main pipeline orchestrator: load EDFs -> detect -> cluster -> classify -> export."""
 
 import logging
@@ -37,6 +38,7 @@ def detect_session(
     Returns:
         Path to the output directory.
     """
+
     edf_dir = Path(edf_dir)
     if not edf_dir.is_dir():
         raise FileNotFoundError(f"EDF directory not found: {edf_dir}")

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """DataFrame export for detected blocks and pulses."""
 
 from typing import List
@@ -36,6 +37,7 @@ def blocks_to_dataframe(blocks: List[DetectedBlock]) -> pd.DataFrame:
 
 def pulses_to_dataframe(blocks: List[DetectedBlock]) -> pd.DataFrame:
     """Convert detected pulses to a DataFrame matching the standard output schema."""
+
     rows = []
     for b in blocks:
         for j, sample in enumerate(b.pulse_indices):
