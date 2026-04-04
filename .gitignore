@@ -8,3 +8,5 @@ build/
 # Example data (downloaded at runtime)
 examples/ds003708/
 examples/ds003708_output/
+examples/ds004080/
+examples/ds004080_output/

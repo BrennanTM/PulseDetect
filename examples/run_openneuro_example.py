@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
 """
-Reproducible example: process a public CCEP dataset through the BIDS pathway.
+Reproducible example: detect and classify CCEP pulses from a public dataset.
 
-Downloads ds003708 (Mayo Clinic SPES/CCEP data, ~0.5 GB metadata only),
-extracts stimulation events from the BIDS events.tsv, groups them into
-blocks by stimulation site, and exports the standard PulseDetect CSV pair.
+Downloads one subject from OpenNeuro ds004080 (UMC Utrecht SPES/CCEP data,
+BrainVision format with raw MKR trigger channels), detects stimulation
+pulses from the raw trigger signal, classifies them into CCEP blocks using
+PulseDetect's clustering and classification pipeline, and validates the
+output against the independently annotated BIDS events.tsv ground truth.
 
-Note: This example demonstrates the BIDS events TSV input pathway, which
-extracts pre-annotated stimulation metadata. It does not exercise the core
-DC-channel detection engine (tournament scoring, peak detection, recursive
-clustering), which requires raw continuous recordings with trigger channels.
-The detection engine is validated by the unit test suite (tests/) using
-synthetic data and by the 12,078-pulse verification on private iEEG data
-described in the manuscript.
+This example exercises:
+  - Raw trigger channel pulse detection (threshold-based on MKR2+)
+  - Block clustering (coarse grouping + recursive gap splitting)
+  - Block type classification (CCEP / TBS / Fragment)
+  - Ground truth comparison (recall, precision, block count agreement)
 
-Dataset: Miller, Mueller & Hermes (2021). Basis profile curve
-identification to understand electrical stimulation effects in human
-brain networks. OpenNeuro ds003708 v1.0.1.
-https://doi.org/10.18112/openneuro.ds003708.v1.0.1
+Dataset: van Blooijs, Aarnoutse et al. (2023). Developmental trajectory
+    of transmission speed in the human brain. Nature Neuroscience.
+    OpenNeuro ds004080. https://doi.org/10.18112/openneuro.ds004080.v1.0.2
+
+License: PDDL (public domain)
 
 Requirements:
-    pip install openneuro-py pandas numpy
+    pip install openneuro-py mne numpy scipy pandas
 
 Usage:
     python examples/run_openneuro_example.py
@@ -33,138 +34,150 @@ import numpy as np
 import pandas as pd
 
 
-def download_metadata(target_dir: Path) -> Path:
-    """Download only the TSV/JSON metadata (not the large .eeg files)."""
+def download_subject(target_dir: Path) -> Path:
+    """Download one subject's iEEG data from ds004080."""
     try:
         import openneuro
     except ImportError:
         print("Please install openneuro-py: pip install openneuro-py")
         sys.exit(1)
 
-    print("Downloading ds003708 metadata from OpenNeuro...")
+    print("Downloading sub-ccepAgeUMCU01 from ds004080...")
     openneuro.download(
-        dataset="ds003708",
+        dataset="ds004080",
         target_dir=str(target_dir),
-        include="*.tsv",
-        verify_hash=False,
-    )
-    # Also get JSON sidecars
-    openneuro.download(
-        dataset="ds003708",
-        target_dir=str(target_dir),
-        include="*.json",
+        include="sub-ccepAgeUMCU01/ses-1/ieeg/*",
         verify_hash=False,
     )
     return target_dir
 
 
-def detect_from_events_tsv(events_path: Path, output_dir: Path) -> None:
+def detect_and_validate(vhdr_path: Path, events_path: Path):
     """
-    Extract stimulation blocks from a BIDS events.tsv file and export
-    PulseDetect-format CSV files.
+    Detect pulses from the raw MKR2+ trigger channel, classify into blocks,
+    and validate against the BIDS events.tsv ground truth.
     """
+    import mne
+    from pulse_detector.cluster import (
+        cluster_into_blocks, gap_first_split,
+        classify_block_types, assign_block_ids,
+    )
+    from pulse_detector.export import blocks_to_dataframe, pulses_to_dataframe
+
+    # Load recording
+    raw = mne.io.read_raw_brainvision(str(vhdr_path), preload=True, verbose=False)
+    sfreq = raw.info["sfreq"]
+    duration_min = raw.n_times / sfreq / 60
+    print(f"  Loaded: {raw.n_times} samples, {sfreq:.0f} Hz, {duration_min:.1f} min")
+
+    # Extract trigger channel
+    mkr_data = raw.get_data(picks=["MKR2+"])[0]
+
+    # Detect stim pulses: MKR2+ encodes stimulation events as high-amplitude
+    # spikes (0.0032) on a low-amplitude oscillating baseline (0.00005).
+    # Threshold at 0.001 cleanly separates stim events from baseline.
+    threshold = 0.001
+    stim_mask = mkr_data > threshold
+    pulse_samples = np.where(stim_mask)[0]
+
+    # Cluster adjacent samples (single-sample trigger pulses)
+    if len(pulse_samples) == 0:
+        print("  No pulses detected on MKR2+")
+        return None, None
+
+    clusters = [pulse_samples[0]]
+    for i in range(1, len(pulse_samples)):
+        if pulse_samples[i] - pulse_samples[i - 1] > 10:
+            clusters.append(pulse_samples[i])
+    pulses = np.array(clusters)
+    print(f"  Detected {len(pulses)} pulses from MKR2+ trigger channel")
+
+    # Run PulseDetect clustering and classification pipeline
+    coarse = cluster_into_blocks(pulses, sfreq)
+    blocks = gap_first_split(coarse, sfreq)
+    classify_block_types(blocks)
+    assign_block_ids(blocks)
+
+    print(f"  Classified into {len(blocks)} blocks:")
+    type_counts = {}
+    for b in blocks:
+        type_counts[b.type] = type_counts.get(b.type, 0) + 1
+    for btype, count in sorted(type_counts.items()):
+        print(f"    {btype}: {count}")
+
+    # Load ground truth
     events = pd.read_csv(events_path, sep="\t")
-    stim = events[events["trial_type"] == "electrical_stimulation"].copy()
-    stim = stim.sort_values("onset").reset_index(drop=True)
+    stim_gt = events[events["trial_type"] == "electrical_stimulation"]
+    gt_samples = (stim_gt["onset"].values * sfreq).astype(int)
 
-    print(f"  {len(stim)} stimulation events across "
-          f"{stim['electrical_stimulation_site'].nunique()} sites")
+    # Validate: recall and precision
+    matched = sum(1 for gt in gt_samples if np.min(np.abs(pulses - gt)) <= 10)
+    fp = sum(1 for det in pulses if np.min(np.abs(gt_samples - det)) > 10)
+    recall = matched / len(gt_samples) * 100
+    precision = matched / len(pulses) * 100
 
-    # Derive sampling rate from sample_start / onset
-    valid = stim.dropna(subset=["sample_start", "onset"])
-    if len(valid) > 0:
-        sfreq = valid.iloc[0]["sample_start"] / valid.iloc[0]["onset"]
-        sfreq = round(sfreq)
-    else:
-        sfreq = 2048  # fallback
+    print(f"\n  === Ground Truth Validation ===")
+    print(f"  Ground truth events:  {len(gt_samples)}")
+    print(f"  Detected pulses:      {len(pulses)}")
+    print(f"  Recall:               {matched}/{len(gt_samples)} ({recall:.1f}%)")
+    print(f"  Precision:            {matched}/{len(pulses)} ({precision:.1f}%)")
+    print(f"  False positives:      {fp}")
 
-    # Group into blocks by stimulation site (each site = one CCEP block)
-    block_rows = []
-    pulse_rows = []
-    block_idx = 0
+    # Validate block structure against GT sites
+    gt_sites = stim_gt["electrical_stimulation_site"].nunique()
+    print(f"  GT stim sites:        {gt_sites}")
+    print(f"  Detected blocks:      {len(blocks)}")
 
-    for site, group in stim.groupby("electrical_stimulation_site", sort=False):
-        group = group.sort_values("onset")
-        n = len(group)
-        t0 = group["onset"].iloc[0]
-        t1 = group["onset"].iloc[-1]
-        duration = t1 - t0
-        median_ipi = np.median(np.diff(group["onset"].values)) if n > 1 else 0
-        current = group["electrical_stimulation_current"].iloc[0]
-
-        label = f"CCEP_{block_idx + 1:03d}"
-        block_rows.append({
-            "label": label,
-            "type": "CCEP",
-            "pulse_count": n,
-            "median_ipi": round(float(median_ipi), 4),
-            "confidence": 1.0,
-            "stim_start_sample": int(group["sample_start"].iloc[0])
-                if pd.notna(group["sample_start"].iloc[0]) else int(t0 * sfreq),
-            "stim_end_sample": int(group["sample_start"].iloc[-1])
-                if pd.notna(group["sample_start"].iloc[-1]) else int(t1 * sfreq),
-            "stim_start_time": round(float(t0), 4),
-            "stim_end_time": round(float(t1), 4),
-            "stim_duration": round(float(duration), 4),
-            "flags": "",
-            "block_idx": block_idx,
-            "phase_name": "",
-            "intensity": str(current) if pd.notna(current) else "",
-            "stim_site": str(site),
-        })
-
-        for j, (_, row) in enumerate(group.iterrows()):
-            sample = int(row["sample_start"]) if pd.notna(row["sample_start"]) \
-                else int(row["onset"] * sfreq)
-            pulse_rows.append({
-                "sample": sample,
-                "sample_raw": sample,
-                "block": label,
-                "pulse_within_step": j,
-                "stim_intensity": str(current) if pd.notna(current) else "",
-                "stim_target": str(site),
-            })
-
-        block_idx += 1
-
-    # Export
-    output_dir.mkdir(parents=True, exist_ok=True)
-    blocks_df = pd.DataFrame(block_rows)
-    pulses_df = pd.DataFrame(pulse_rows)
-
-    blocks_csv = output_dir / "sub-01_detected_blocks.csv"
-    pulses_csv = output_dir / "sub-01_detected_pulses.csv"
-
-    blocks_df.to_csv(blocks_csv, index=False)
-    pulses_df.to_csv(pulses_csv, index=False)
-
-    print(f"  Exported {len(blocks_df)} blocks, {len(pulses_df)} pulses")
-    print(f"  Blocks CSV: {blocks_csv}")
-    print(f"  Pulses CSV: {pulses_csv}")
+    return blocks_to_dataframe(blocks), pulses_to_dataframe(blocks)
 
 
 def main():
     base = Path(__file__).parent
-    data_dir = base / "ds003708"
-    output_dir = base / "ds003708_output"
+    data_dir = base / "ds004080"
 
-    # Step 1: Download metadata
-    if not data_dir.exists():
-        download_metadata(data_dir)
-    else:
-        print(f"Using cached dataset at {data_dir}")
+    # Step 1: Download if needed
+    subj_dir = data_dir / "sub-ccepAgeUMCU01" / "ses-1" / "ieeg"
+    if not subj_dir.exists():
+        download_subject(data_dir)
 
-    # Step 2: Find events.tsv
-    events_path = (data_dir / "sub-01" / "ses-ieeg01" / "ieeg" /
-                   "sub-01_ses-ieeg01_task-ccep_run-01_events.tsv")
-    if not events_path.exists():
-        print(f"Events file not found: {events_path}")
+    if not subj_dir.exists():
+        print(f"Data not found at {subj_dir}")
         sys.exit(1)
 
-    print(f"\nProcessing {events_path.name}...")
-    detect_from_events_tsv(events_path, output_dir)
-    print("\nDone. Output can be loaded in the PulseDetect labeling GUI:")
-    print(f"  python -m pulse_labeler {output_dir}")
+    # Step 2: Find runs
+    vhdr_files = sorted(subj_dir.glob("*.vhdr"))
+    events_files = sorted(subj_dir.glob("*_events.tsv"))
+    print(f"\nFound {len(vhdr_files)} runs")
+
+    # Step 3: Process the smallest run as a quick demo
+    target_run = None
+    for vhdr in vhdr_files:
+        if "061337" in vhdr.name:
+            target_run = vhdr
+            break
+    if target_run is None:
+        target_run = vhdr_files[0]
+
+    run_id = target_run.stem.split("run-")[1].split("_")[0]
+    events_file = next(
+        (f for f in events_files if f"run-{run_id}" in f.name), None
+    )
+
+    print(f"\nProcessing {target_run.name}...")
+    blocks_df, pulses_df = detect_and_validate(target_run, events_file)
+
+    # Step 4: Export CSVs
+    if blocks_df is not None:
+        output_dir = base / "ds004080_output"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        blocks_csv = output_dir / f"sub-ccepAgeUMCU01_run-{run_id}_detected_blocks.csv"
+        pulses_csv = output_dir / f"sub-ccepAgeUMCU01_run-{run_id}_detected_pulses.csv"
+        blocks_df.to_csv(blocks_csv, index=False)
+        pulses_df.to_csv(pulses_csv, index=False)
+        print(f"\n  Saved: {blocks_csv.name}")
+        print(f"  Saved: {pulses_csv.name}")
+
+    print("\nDone.")
 
 
 if __name__ == "__main__":
