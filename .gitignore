@@ -4,3 +4,7 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+
+# Example data (downloaded at runtime)
+examples/ds003708/
+examples/ds003708_output/
