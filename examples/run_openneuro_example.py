@@ -14,9 +14,10 @@ This example exercises:
   - Block type classification (CCEP / TBS / Fragment)
   - Ground truth comparison (recall, precision, block count agreement)
 
-Dataset: van Blooijs, Aarnoutse et al. (2023). Developmental trajectory
-    of transmission speed in the human brain. Nature Neuroscience.
-    OpenNeuro ds004080. https://doi.org/10.18112/openneuro.ds004080.v1.0.2
+Dataset: D. van Blooijs, E.J. Aarnoutse, S. Stallmann, N.E.C. van Klink,
+    F.S.S. Leijten, G.J.M. Huiskamp, H.C. Visser, D. Hermes.
+    CCEP ECoG dataset across age 4-51 [dataset]. OpenNeuro ds004080 v1.0.2.
+    https://doi.org/10.18112/openneuro.ds004080.v1.0.2
 
 License: PDDL (public domain)
 
